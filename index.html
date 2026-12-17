@@ -1,0 +1,1391 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Finanzas Personales - Control de Cuentas</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; background: #f4f6fb; color: #1e293b; }
+    .card { background: #ffffff; border-radius: 16px; box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.06); border: 1px solid #eef2f7; }
+    .kpi-bar { height: 4px; border-radius: 0 0 16px 16px; }
+    .badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: 9999px; font-size: 11px; font-weight: 600; }
+    .btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 10px; font-size: 13px; font-weight: 600; transition: all 0.15s ease; cursor: pointer; }
+    .btn:active { transform: scale(0.98); }
+    .modal-backdrop { background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(4px); }
+    .toast { animation: slideIn 0.25s ease-out; }
+    @keyframes slideIn { from { transform: translateY(16px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+    input, select { outline: none; }
+    input:focus, select:focus { border-color: #4f46e5; box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12); }
+    .table-scroll::-webkit-scrollbar { height: 6px; }
+    .table-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+  </style>
+</head>
+<body class="min-h-screen pb-14">
+
+  <!-- HEADER -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-extrabold text-lg shadow-md shadow-indigo-200">$</div>
+        <div>
+          <h1 class="text-base sm:text-lg font-extrabold text-slate-900 leading-tight">Finanzas Personales</h1>
+          <p class="text-[11px] text-slate-500">Vista General · Dashboard de Control de Cuentas</p>
+        </div>
+        <span id="headerPeriodBadge" class="hidden sm:inline-flex px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-semibold">Diciembre 2026</span>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="flex items-center gap-1.5 bg-slate-100 rounded-xl px-2.5 py-1.5 border border-slate-200">
+          <span class="text-[10px] font-bold text-slate-500 uppercase">Año</span>
+          <select id="yearSelect" class="bg-transparent text-xs font-bold text-slate-800 cursor-pointer"></select>
+        </div>
+
+        <div class="flex items-center gap-1.5 bg-slate-100 rounded-xl px-2.5 py-1.5 border border-slate-200">
+          <span class="text-[10px] font-bold text-slate-500 uppercase">Mes</span>
+          <select id="monthSelect" class="bg-transparent text-xs font-bold text-slate-800 cursor-pointer"></select>
+        </div>
+
+        <div class="flex items-center gap-1.5 bg-slate-100 rounded-xl px-2.5 py-1.5 border border-slate-200">
+          <span class="text-[10px] font-bold text-slate-500 uppercase">Moneda</span>
+          <select id="currencySelect" class="bg-transparent text-xs font-bold text-slate-800 cursor-pointer">
+            <option value="COP">COP ($)</option>
+            <option value="USD">USD ($)</option>
+            <option value="EUR">EUR (€)</option>
+            <option value="MXN">MXN ($)</option>
+          </select>
+        </div>
+
+        <label class="flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl px-3 py-1.5 text-xs font-semibold cursor-pointer select-none">
+          <input id="autoCarryoverToggle" type="checkbox" class="accent-emerald-600 w-3.5 h-3.5" />
+          <span>Saldo anterior auto</span>
+        </label>
+
+        <button id="openDriveModalBtn" type="button" class="btn bg-indigo-600 hover:bg-indigo-700 text-white text-xs shadow-sm">
+          <span id="driveStatusDot" class="w-2 h-2 rounded-full bg-emerald-300"></span>
+          <span id="driveStatusLabel">Conectando...</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- TOOLBAR -->
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 pb-2.5 flex flex-wrap items-center gap-2">
+      <button id="copyPrevBtn" type="button" class="btn bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs py-1.5 px-3 border border-slate-200">📋 Copiar fijos</button>
+      <button id="exportJsonBtn" type="button" class="btn bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs py-1.5 px-3 border border-slate-200">⬇️ Exportar</button>
+      <label class="btn bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs py-1.5 px-3 border border-slate-200 cursor-pointer">
+        ⬆️ Importar
+        <input id="importJsonInput" type="file" accept=".json" class="hidden" />
+      </label>
+      <button id="resetMonthBtn" type="button" class="btn bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs py-1.5 px-3 border border-rose-200">🗑️ Resetear mes</button>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 mt-5 space-y-5">
+
+    <!-- REMINDER BANNER -->
+    <div id="reminderBanner" class="hidden bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 text-amber-900 text-sm font-medium">
+        <span class="text-lg">⏰</span>
+        <span id="reminderText"></span>
+      </div>
+      <a href="#billsSection" class="btn bg-amber-500 hover:bg-amber-600 text-white text-xs py-1.5 px-3">Revisar</a>
+    </div>
+
+    <!-- KPI CARDS -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="card overflow-hidden">
+        <div class="p-5">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-bold tracking-wider uppercase text-slate-500">Ingreso Total</span>
+            <span class="w-8 h-8 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">↑</span>
+          </div>
+          <div id="kpiIncome" class="text-2xl sm:text-3xl font-extrabold text-emerald-600 mt-2">$ 0</div>
+          <p id="kpiIncomeSub" class="text-xs text-slate-500 mt-1">Presupuestado: $ 0</p>
+        </div>
+        <div class="kpi-bar bg-emerald-500"></div>
+      </div>
+
+      <div class="card overflow-hidden">
+        <div class="p-5">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-bold tracking-wider uppercase text-slate-500">Total Gastado</span>
+            <span class="w-8 h-8 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center font-bold">↓</span>
+          </div>
+          <div id="kpiSpent" class="text-2xl sm:text-3xl font-extrabold text-rose-600 mt-2">$ 0</div>
+          <p id="kpiSpentSub" class="text-xs text-slate-500 mt-1">Facturas + Fijos + Variables + Deudas</p>
+        </div>
+        <div class="kpi-bar bg-rose-500"></div>
+      </div>
+
+      <div class="card overflow-hidden">
+        <div class="p-5">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-bold tracking-wider uppercase text-slate-500">Presupuesto por Asignar</span>
+            <span class="w-8 h-8 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">⚖</span>
+          </div>
+          <div id="kpiBalance" class="text-2xl sm:text-3xl font-extrabold text-indigo-600 mt-2">$ 0</div>
+          <p class="text-xs text-slate-500 mt-1">Ingresos − Gastado − Ahorros</p>
+        </div>
+        <div class="kpi-bar bg-indigo-500"></div>
+      </div>
+
+      <div class="card overflow-hidden">
+        <div class="p-5">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-bold tracking-wider uppercase text-slate-500">Total Ahorrado</span>
+            <span class="w-8 h-8 rounded-full bg-teal-50 text-teal-600 flex items-center justify-center font-bold">$</span>
+          </div>
+          <div id="kpiSaved" class="text-2xl sm:text-3xl font-extrabold text-teal-600 mt-2">$ 0</div>
+          <p id="kpiSavedSub" class="text-xs text-slate-500 mt-1">0% de tus ingresos</p>
+        </div>
+        <div class="kpi-bar bg-teal-500"></div>
+      </div>
+    </section>
+
+    <!-- CHARTS -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div class="card p-5">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h2 class="font-bold text-slate-900 text-sm">Regla 50/30/20</h2>
+            <p class="text-[11px] text-slate-500">Necesidades · Deseos · Ahorros/Deudas</p>
+          </div>
+          <span class="badge bg-slate-100 text-slate-600">Distribución</span>
+        </div>
+        <div class="h-52 relative flex items-center justify-center">
+          <canvas id="ruleChart"></canvas>
+        </div>
+        <div id="ruleLegend" class="grid grid-cols-3 gap-2 text-center mt-3 text-[11px] font-semibold"></div>
+      </div>
+
+      <div class="card p-5">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h2 class="font-bold text-slate-900 text-sm">Ingresos vs Gastos</h2>
+            <p class="text-[11px] text-slate-500">Comparativa mensual del flujo de caja</p>
+          </div>
+          <span class="badge bg-emerald-50 text-emerald-700">Balance</span>
+        </div>
+        <div class="h-56 relative">
+          <canvas id="cashflowChart"></canvas>
+        </div>
+      </div>
+
+      <div class="card p-5">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h2 class="font-bold text-slate-900 text-sm">Distribución por Categoría</h2>
+            <p class="text-[11px] text-slate-500">Ingresos, Facturas, Gastos, Deudas y Ahorros</p>
+          </div>
+          <span class="badge bg-indigo-50 text-indigo-700">Detalle</span>
+        </div>
+        <div class="h-56 relative">
+          <canvas id="categoryChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- TABLES GRID -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+
+      <!-- INGRESOS -->
+      <div class="card overflow-hidden">
+        <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+          <div class="flex items-center gap-2.5">
+            <span class="w-1.5 h-8 rounded-full bg-emerald-500"></span>
+            <div>
+              <h3 class="font-bold text-slate-900 text-sm">Ingresos</h3>
+              <p class="text-[11px] text-slate-500">Sueldos, negocios, regalos, saldo anterior</p>
+            </div>
+          </div>
+          <button type="button" onclick="openAddModal('ingresos')" class="btn bg-emerald-600 hover:bg-emerald-700 text-white text-xs py-1.5 px-3">+ Agregar</button>
+        </div>
+        <div class="table-scroll overflow-x-auto">
+          <table class="w-full text-xs">
+            <thead class="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold">
+              <tr>
+                <th class="text-left px-4 py-2.5">Concepto / Fuente</th>
+                <th class="text-right px-3 py-2.5">Presupuesto</th>
+                <th class="text-right px-3 py-2.5">Actual</th>
+                <th class="text-center px-3 py-2.5">Acción</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-ingresos" class="divide-y divide-slate-100"></tbody>
+            <tfoot id="tfoot-ingresos" class="bg-slate-50 font-bold text-slate-800"></tfoot>
+          </table>
+        </div>
+      </div>
+
+      <!-- FACTURAS FIJAS -->
+      <div id="billsSection" class="card overflow-hidden">
+        <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+          <div class="flex items-center gap-2.5">
+            <span class="w-1.5 h-8 rounded-full bg-indigo-500"></span>
+            <div>
+              <h3 class="font-bold text-slate-900 text-sm">Facturas Fijas</h3>
+              <p class="text-[11px] text-slate-500">Vencimiento, estado automático y ya pagado</p>
+            </div>
+          </div>
+          <button type="button" onclick="openAddModal('facturas')" class="btn bg-indigo-600 hover:bg-indigo-700 text-white text-xs py-1.5 px-3">+ Agregar</button>
+        </div>
+        <div class="table-scroll overflow-x-auto">
+          <table class="w-full text-xs">
+            <thead class="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold">
+              <tr>
+                <th class="text-center px-2 py-2.5">Pagado</th>
+                <th class="text-left px-3 py-2.5">Factura</th>
+                <th class="text-right px-3 py-2.5">Monto</th>
+                <th class="text-left px-3 py-2.5">Vence</th>
+                <th class="text-center px-3 py-2.5">Estado</th>
+                <th class="text-center px-2 py-2.5">Acción</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-facturas" class="divide-y divide-slate-100"></tbody>
+            <tfoot id="tfoot-facturas" class="bg-slate-50 font-bold text-slate-800"></tfoot>
+          </table>
+        </div>
+      </div>
+
+      <!-- GASTOS FIJOS -->
+      <div class="card overflow-hidden">
+        <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+          <div class="flex items-center gap-2.5">
+            <span class="w-1.5 h-8 rounded-full bg-rose-500"></span>
+            <div>
+              <h3 class="font-bold text-slate-900 text-sm">Gastos Fijos</h3>
+              <p class="text-[11px] text-slate-500">Arriendo, mercado, transporte, mascotas</p>
+            </div>
+          </div>
+          <button type="button" onclick="openAddModal('gastosFijos')" class="btn bg-rose-600 hover:bg-rose-700 text-white text-xs py-1.5 px-3">+ Agregar</button>
+        </div>
+        <div class="table-scroll overflow-x-auto">
+          <table class="w-full text-xs">
+            <thead class="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold">
+              <tr>
+                <th class="text-center px-2 py-2.5">Pagado</th>
+                <th class="text-left px-3 py-2.5">Concepto</th>
+                <th class="text-right px-3 py-2.5">Monto</th>
+                <th class="text-center px-3 py-2.5">Tipo</th>
+                <th class="text-center px-2 py-2.5">Acción</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-gastosFijos" class="divide-y divide-slate-100"></tbody>
+            <tfoot id="tfoot-gastosFijos" class="bg-slate-50 font-bold text-slate-800"></tfoot>
+          </table>
+        </div>
+      </div>
+
+      <!-- GASTOS VARIABLES -->
+      <div class="card overflow-hidden">
+        <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+          <div class="flex items-center gap-2.5">
+            <span class="w-1.5 h-8 rounded-full bg-amber-500"></span>
+            <div>
+              <h3 class="font-bold text-slate-900 text-sm">Gastos Variables</h3>
+              <p class="text-[11px] text-slate-500">Domicilios, regalos, salidas, ropa</p>
+            </div>
+          </div>
+          <button type="button" onclick="openAddModal('gastosVariables')" class="btn bg-amber-500 hover:bg-amber-600 text-white text-xs py-1.5 px-3">+ Agregar</button>
+        </div>
+        <div class="table-scroll overflow-x-auto">
+          <table class="w-full text-xs">
+            <thead class="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold">
+              <tr>
+                <th class="text-left px-4 py-2.5">Concepto</th>
+                <th class="text-right px-3 py-2.5">Monto</th>
+                <th class="text-center px-3 py-2.5">Tipo</th>
+                <th class="text-center px-2 py-2.5">Acción</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-gastosVariables" class="divide-y divide-slate-100"></tbody>
+            <tfoot id="tfoot-gastosVariables" class="bg-slate-50 font-bold text-slate-800"></tfoot>
+          </table>
+        </div>
+      </div>
+
+      <!-- DEUDAS -->
+      <div class="card overflow-hidden">
+        <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+          <div class="flex items-center gap-2.5">
+            <span class="w-1.5 h-8 rounded-full bg-purple-600"></span>
+            <div>
+              <h3 class="font-bold text-slate-900 text-sm">Pago de Deudas</h3>
+              <p class="text-[11px] text-slate-500">Tarjetas, préstamos, créditos</p>
+            </div>
+          </div>
+          <button type="button" onclick="openAddModal('deudas')" class="btn bg-purple-600 hover:bg-purple-700 text-white text-xs py-1.5 px-3">+ Agregar</button>
+        </div>
+        <div class="table-scroll overflow-x-auto">
+          <table class="w-full text-xs">
+            <thead class="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold">
+              <tr>
+                <th class="text-center px-2 py-2.5">Pagado</th>
+                <th class="text-left px-3 py-2.5">Deuda / Cuota</th>
+                <th class="text-right px-3 py-2.5">Monto</th>
+                <th class="text-left px-3 py-2.5">Fecha</th>
+                <th class="text-center px-2 py-2.5">Acción</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-deudas" class="divide-y divide-slate-100"></tbody>
+            <tfoot id="tfoot-deudas" class="bg-slate-50 font-bold text-slate-800"></tfoot>
+          </table>
+        </div>
+      </div>
+
+      <!-- AHORROS -->
+      <div class="card overflow-hidden">
+        <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+          <div class="flex items-center gap-2.5">
+            <span class="w-1.5 h-8 rounded-full bg-teal-500"></span>
+            <div>
+              <h3 class="font-bold text-slate-900 text-sm">Ahorros e Inversiones</h3>
+              <p class="text-[11px] text-slate-500">Fondo de emergencia, metas, inversiones</p>
+            </div>
+          </div>
+          <button type="button" onclick="openAddModal('ahorros')" class="btn bg-teal-600 hover:bg-teal-700 text-white text-xs py-1.5 px-3">+ Agregar</button>
+        </div>
+        <div class="table-scroll overflow-x-auto">
+          <table class="w-full text-xs">
+            <thead class="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold">
+              <tr>
+                <th class="text-center px-2 py-2.5">Hecho</th>
+                <th class="text-left px-3 py-2.5">Meta / Fondo</th>
+                <th class="text-right px-3 py-2.5">Monto</th>
+                <th class="text-left px-3 py-2.5">Fecha</th>
+                <th class="text-center px-2 py-2.5">Acción</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-ahorros" class="divide-y divide-slate-100"></tbody>
+            <tfoot id="tfoot-ahorros" class="bg-slate-50 font-bold text-slate-800"></tfoot>
+          </table>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- MODAL AGREGAR / EDITAR REGISTRO -->
+  <div id="entryModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+      <div class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
+        <div>
+          <h3 id="entryModalTitle" class="font-bold text-base">Nuevo Registro</h3>
+          <p id="entryModalSubtitle" class="text-[11px] text-slate-300">Se guarda automáticamente en Drive</p>
+        </div>
+        <button type="button" onclick="closeEntryModal()" class="text-slate-300 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <form id="entryForm" class="p-5 space-y-3.5">
+        <input type="hidden" id="entrySection" />
+        <input type="hidden" id="entryId" />
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Concepto / Descripción</label>
+          <input id="entryConcept" type="text" required placeholder="Ej: Sueldo, Energía, Mercado..." class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm" />
+        </div>
+
+        <div id="incomeFields" class="hidden grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Presupuestado</label>
+            <input id="entryBudget" type="text" inputmode="decimal" placeholder="0" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Actual recibido</label>
+            <input id="entryActual" type="text" inputmode="decimal" placeholder="0" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm" />
+          </div>
+        </div>
+
+        <div id="amountField">
+          <label class="block text-xs font-bold text-slate-700 mb-1">Monto</label>
+          <input id="entryAmount" type="text" inputmode="decimal" placeholder="0" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Fecha / Vencimiento</label>
+            <input id="entryDate" type="date" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm" />
+          </div>
+          <div id="typeField">
+            <label class="block text-xs font-bold text-slate-700 mb-1">Tipo</label>
+            <select id="entryType" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm bg-white">
+              <option value="Necesidades">Necesidades</option>
+              <option value="Deseos">Deseos</option>
+              <option value="Deuda">Deuda</option>
+              <option value="Ahorros">Ahorros</option>
+            </select>
+          </div>
+        </div>
+
+        <label id="paidCheckboxWrap" class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer pt-1">
+          <input id="entryPaid" type="checkbox" class="accent-indigo-600 w-4 h-4" />
+          <span>Marcar como pagado / realizado</span>
+        </label>
+
+        <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+          <button type="button" onclick="closeEntryModal()" class="btn bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs">Cancelar</button>
+          <button type="submit" class="btn bg-indigo-600 hover:bg-indigo-700 text-white text-xs px-5">Guardar registro</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL GOOGLE DRIVE / SHEETS -->
+  <div id="driveModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden">
+      <div class="bg-indigo-600 text-white px-5 py-4 flex items-center justify-between">
+        <div>
+          <h3 class="font-bold text-base">Sincronizar con Drive (Compartido)</h3>
+          <p class="text-[11px] text-indigo-100">Auto-guardado en tiempo real con Google Sheets</p>
+        </div>
+        <button type="button" onclick="closeDriveModal()" class="text-indigo-100 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 flex items-center justify-between gap-2">
+          <div>
+            <div class="flex items-center gap-2">
+              <span id="modalSyncDot" class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+              <span id="modalSyncTitle" class="text-xs font-bold text-slate-800">Sincronizado con Drive</span>
+            </div>
+            <p id="modalSyncTime" class="text-[11px] text-slate-500 mt-0.5">Última sincronización: --</p>
+          </div>
+          <button type="button" onclick="toggleAppsScriptBox()" class="btn bg-white border border-slate-200 hover:bg-slate-100 text-indigo-700 text-[11px] py-1.5 px-2.5">Ver Code.gs</button>
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">URL de la Web App de Google Apps Script</label>
+          <div class="flex gap-2">
+            <input id="driveUrlInput" type="url" class="flex-1 border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono" />
+            <button type="button" onclick="saveDriveUrl()" class="btn bg-slate-900 hover:bg-slate-800 text-white text-xs">Guardar URL</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <button type="button" onclick="pushToCloud(true)" class="btn bg-emerald-600 hover:bg-emerald-700 text-white justify-center text-xs py-2.5">☁️ Guardar en la Nube</button>
+          <button type="button" onclick="pullFromCloud(true)" class="btn bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 justify-center text-xs py-2.5">🔄 Cargar desde la Nube</button>
+        </div>
+
+        <div id="appsScriptBox" class="hidden space-y-2 pt-2 border-t border-slate-100">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-700">Código Apps Script (Code.gs)</span>
+            <button type="button" onclick="copyAppsScript()" class="text-[11px] font-semibold text-indigo-600 hover:underline">Copiar código</button>
+          </div>
+          <textarea id="appsScriptCode" readonly rows="8" class="w-full bg-slate-900 text-emerald-300 text-[11px] font-mono rounded-xl p-3"></textarea>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST CONTAINER -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2"></div>
+
+  <script>
+    /*************************************************************
+     * 1. CONFIGURACIÓN Y ESTADO
+     *************************************************************/
+    const STORAGE_KEY = 'finanzas_personales_pro_v2';
+    const DRIVE_URL_KEY = 'finanzas_personales_drive_url_v2';
+    const DRIVE_SYNC_KEY = 'finanzas_personales_last_sync_v2';
+    const DEFAULT_DRIVE_URL = 'https://script.google.com/macros/s/AKfycbyecBabfB8c66Kjm2SbqKi69djmwjNfsWs6NG888EzhgOfgPvvSYm2GV_KY24PXgPNUWA/exec';
+    const SPREADSHEET_ID = '1qf-0NNmows4CSbvBDItV20VImGjUBPVAlXGNUypm7ME';
+
+    const MONTH_NAMES = [
+      'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+      'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
+    ];
+
+    const CURRENCY_SYMBOLS = { COP: '$', USD: '$', EUR: '€', MXN: '$' };
+
+    const CODE_GS_SNIPPET = `const SHEET_DB = 'BaseDatos';
+const SPREADSHEET_ID = '${SPREADSHEET_ID}';
+
+function getSpreadsheet() {
+  try {
+    return SpreadsheetApp.openById(SPREADSHEET_ID);
+  } catch (_) {
+    return SpreadsheetApp.getActiveSpreadsheet();
+  }
+}
+
+function getOrCreateSheet(name, headers) {
+  const ss = getSpreadsheet();
+  let sheet = ss.getSheetByName(name);
+  if (!sheet) {
+    sheet = ss.insertSheet(name);
+    if (headers && headers.length) sheet.appendRow(headers);
+  }
+  return sheet;
+}
+
+function doGet() {
+  try {
+    const sheet = getOrCreateSheet(SHEET_DB, ['Clave', 'Valor_JSON', 'Ultima_Actualizacion', 'Usuario']);
+    const lastRow = sheet.getLastRow();
+    let jsonData = '{}';
+    if (lastRow >= 2) {
+      const data = sheet.getRange(2, 1, lastRow - 1, 2).getValues();
+      for (let i = 0; i < data.length; i++) {
+        if (String(data[i][0]).trim() === 'FINANZAS_DATA') {
+          jsonData = data[i][1] || '{}';
+          break;
+        }
+      }
+    }
+    return ContentService.createTextOutput(jsonData).setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ status: 'error', message: err.toString() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+function doPost(e) {
+  try {
+    const rawBody = (e && e.postData && e.postData.contents) ? e.postData.contents : '{}';
+    const now = new Date();
+    const userEmail = Session.getActiveUser().getEmail() || 'Usuario Compartido';
+    const dbSheet = getOrCreateSheet(SHEET_DB, ['Clave', 'Valor_JSON', 'Ultima_Actualizacion', 'Usuario']);
+    const lastRow = dbSheet.getLastRow();
+    let foundRow = -1;
+    if (lastRow >= 2) {
+      const keys = dbSheet.getRange(2, 1, lastRow - 1, 1).getValues();
+      for (let i = 0; i < keys.length; i++) {
+        if (String(keys[i][0]).trim() === 'FINANZAS_DATA') { foundRow = i + 2; break; }
+      }
+    }
+    if (foundRow > 0) dbSheet.getRange(foundRow, 2, 1, 3).setValues([[rawBody, now, userEmail]]);
+    else dbSheet.appendRow(['FINANZAS_DATA', rawBody, now, userEmail]);
+
+    try {
+      const parsed = JSON.parse(rawBody);
+      if (parsed && parsed.data && typeof parsed.data === 'object') {
+        syncReadableTabs(parsed.data);
+      }
+    } catch (_) {}
+
+    return ContentService.createTextOutput(JSON.stringify({ status: 'ok', updatedAt: now.toISOString() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ status: 'error', message: err.toString() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+function writeRows(sheetName, headers, rows) {
+  const sheet = getOrCreateSheet(sheetName, headers);
+  const lastRow = sheet.getLastRow();
+  if (lastRow > 1) sheet.getRange(2, 1, lastRow - 1, sheet.getLastColumn()).clearContent();
+  if (rows.length > 0) sheet.getRange(2, 1, rows.length, headers.length).setValues(rows);
+}
+
+function syncReadableTabs(monthsObj) {
+  const monthNames = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+  const ingresos = [], facturas = [], fijos = [], variables = [], deudas = [], ahorros = [];
+  Object.keys(monthsObj).forEach(key => {
+    const parts = key.split('-');
+    if (parts.length !== 2) return;
+    const year = parts[0];
+    const mName = monthNames[Number(parts[1])] || parts[1];
+    const m = monthsObj[key] || {};
+    (m.ingresos || []).forEach(r => ingresos.push([r.id || '', year, mName, r.fecha || '', r.concepto || '', r.isAutoCarryover ? 'Saldo Anterior' : 'Ingreso', Number(r.actual ?? r.presupuesto ?? 0), '', r.isAutoCarryover ? 'SI' : 'NO']));
+    (m.facturas || []).forEach(r => facturas.push([r.id || '', year, mName, r.concepto || '', r.fecha || '', r.pagado ? (r.fecha || '') : '', Number(r.monto || 0), r.pagado ? Number(r.monto || 0) : 0, r.pagado ? 'SI' : 'NO', r.pagado ? 'Pagada' : 'Pendiente', r.tipo || '']));
+    (m.gastosFijos || []).forEach(r => fijos.push([r.id || '', year, mName, r.fecha || '', r.concepto || '', r.tipo || 'Necesidades', Number(r.monto || 0), r.pagado ? 'SI' : 'NO', '']));
+    (m.gastosVariables || []).forEach(r => variables.push([r.id || '', year, mName, r.fecha || '', r.concepto || '', r.tipo || 'Deseos', Number(r.monto || 0), '', '']));
+    (m.deudas || []).forEach(r => deudas.push([r.id || '', year, mName, r.concepto || '', r.tipo || 'Deuda', Number(r.monto || 0), Number(r.monto || 0), r.fecha || '', r.pagado ? 'SI' : 'NO', '']));
+    (m.ahorros || []).forEach(r => ahorros.push([r.id || '', year, mName, r.fecha || '', r.concepto || '', 'Aporte', Number(r.monto || 0), '']));
+  });
+  writeRows('Ingresos', ['ID','Año','Mes','Fecha','Fuente / Descripción','Categoría','Monto','Notas','Es Saldo Anterior'], ingresos);
+  writeRows('Facturas', ['ID','Año','Mes','Nombre de Factura / Servicio','Fecha de Vencimiento','Fecha de Pago','Monto Presupuestado','Monto Pagado','Pagado','Estado','Notas'], facturas);
+  writeRows('Gastos Fijos', ['ID','Año','Mes','Fecha','Descripción','Categoría','Monto','Pagado','Notas'], fijos);
+  writeRows('Gastos Variables', ['ID','Año','Mes','Fecha','Descripción','Categoría','Monto','Medio de Pago','Notas'], variables);
+  writeRows('Deudas', ['ID','Año','Mes','Acreedor / Banco','Concepto','Saldo Total','Cuota Mensual','Fecha de Pago','Pagado','Notas'], deudas);
+  writeRows('Ahorros', ['ID','Año','Mes','Fecha','Meta / Fondo','Tipo','Monto','Notas'], ahorros);
+}`;
+
+    let state = getDefaultState();
+    let syncTimer = null;
+    let charts = { rule: null, cashflow: null, category: null };
+
+    /*************************************************************
+     * 2. UTILIDADES SEGURAS
+     *************************************************************/
+    function uid() {
+      return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+    }
+
+    function emptyMonthData() {
+      return { ingresos: [], facturas: [], gastosFijos: [], gastosVariables: [], deudas: [], ahorros: [] };
+    }
+
+    function getDefaultState() {
+      return {
+        year: '2026',
+        month: '11',
+        currency: 'COP',
+        autoCarryover: true,
+        data: {
+          '2026-11': {
+            ingresos: [
+              { id: uid(), concepto: 'Sueldo principal', presupuesto: 5000000, actual: 5000000, fecha: '2026-12-01' },
+              { id: uid(), concepto: 'Negocio / Freelance', presupuesto: 2500000, actual: 2500000, fecha: '2026-12-10' }
+            ],
+            facturas: [
+              { id: uid(), concepto: 'Energía / Luz', monto: 95000, tipo: 'Necesidades', fecha: '2026-12-15', pagado: true },
+              { id: uid(), concepto: 'Internet fibra óptica', monto: 85000, tipo: 'Necesidades', fecha: '2026-12-19', pagado: false }
+            ],
+            gastosFijos: [
+              { id: uid(), concepto: 'Mercado del mes', monto: 520000, tipo: 'Necesidades', fecha: '2026-12-03', pagado: true },
+              { id: uid(), concepto: 'Transporte / Gasolina', monto: 180000, tipo: 'Necesidades', fecha: '2026-12-06', pagado: true }
+            ],
+            gastosVariables: [
+              { id: uid(), concepto: 'Salidas / Domicilios', monto: 120000, tipo: 'Deseos', fecha: '2026-12-12' }
+            ],
+            deudas: [
+              { id: uid(), concepto: 'Tarjeta de crédito', monto: 280000, tipo: 'Deuda', fecha: '2026-12-18', pagado: false }
+            ],
+            ahorros: [
+              { id: uid(), concepto: 'Fondo de emergencia', monto: 350000, tipo: 'Ahorros', fecha: '2026-12-05', pagado: true }
+            ]
+          }
+        }
+      };
+    }
+
+    function normalizeState(raw) {
+      const base = getDefaultState();
+      if (!raw || typeof raw !== 'object') return base;
+      const out = {
+        year: String(raw.year || base.year),
+        month: String(raw.month ?? base.month),
+        currency: CURRENCY_SYMBOLS[raw.currency] ? raw.currency : base.currency,
+        autoCarryover: typeof raw.autoCarryover === 'boolean' ? raw.autoCarryover : true,
+        data: {}
+      };
+      const srcData = (raw.data && typeof raw.data === 'object') ? raw.data : {};
+      Object.keys(srcData).forEach(k => {
+        const m = srcData[k] || {};
+        out.data[k] = {
+          ingresos: Array.isArray(m.ingresos) ? m.ingresos : [],
+          facturas: Array.isArray(m.facturas) ? m.facturas : [],
+          gastosFijos: Array.isArray(m.gastosFijos) ? m.gastosFijos : [],
+          gastosVariables: Array.isArray(m.gastosVariables) ? m.gastosVariables : [],
+          deudas: Array.isArray(m.deudas) ? m.deudas : [],
+          ahorros: Array.isArray(m.ahorros) ? m.ahorros : []
+        };
+      });
+      return out;
+    }
+
+    function hasAnyMovement(st) {
+      if (!st || !st.data) return false;
+      return Object.values(st.data).some(m =>
+        (m.ingresos && m.ingresos.length > 0) ||
+        (m.facturas && m.facturas.length > 0) ||
+        (m.gastosFijos && m.gastosFijos.length > 0) ||
+        (m.gastosVariables && m.gastosVariables.length > 0) ||
+        (m.deudas && m.deudas.length > 0) ||
+        (m.ahorros && m.ahorros.length > 0)
+      );
+    }
+
+    function parseMoneyInput(val) {
+      if (typeof val === 'number') return isFinite(val) ? val : 0;
+      const cleaned = String(val || '').trim().replace(/\s+/g, '').replace(/\./g, '').replace(/,/g, '.');
+      const num = parseFloat(cleaned);
+      return isFinite(num) ? Math.max(0, num) : 0;
+    }
+
+    function formatMoney(num) {
+      const sym = CURRENCY_SYMBOLS[state.currency] || '$';
+      const n = Number(num) || 0;
+      return `${sym} ${Math.round(n).toLocaleString('es-CO')}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function monthKey(y = state.year, m = state.month) {
+      return `${y}-${m}`;
+    }
+
+    function getCurrentData() {
+      const key = monthKey();
+      if (!state.data[key]) state.data[key] = emptyMonthData();
+      return state.data[key];
+    }
+
+    function getMonthTotals(mData) {
+      const m = mData || emptyMonthData();
+      const incBudget = m.ingresos.reduce((s, r) => s + Number(r.presupuesto || 0), 0);
+      const incActual = m.ingresos.reduce((s, r) => s + Number(r.actual || 0), 0);
+      const bills = m.facturas.reduce((s, r) => s + Number(r.monto || 0), 0);
+      const fixed = m.gastosFijos.reduce((s, r) => s + Number(r.monto || 0), 0);
+      const variable = m.gastosVariables.reduce((s, r) => s + Number(r.monto || 0), 0);
+      const debts = m.deudas.reduce((s, r) => s + Number(r.monto || 0), 0);
+      const savings = m.ahorros.reduce((s, r) => s + Number(r.monto || 0), 0);
+      const totalSpent = bills + fixed + variable + debts;
+      const balance = incActual - totalSpent - savings;
+      return { incBudget, incActual, bills, fixed, variable, debts, savings, totalSpent, balance };
+    }
+
+    function showToast(msg, type = 'success') {
+      const c = document.getElementById('toastContainer');
+      const div = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-600 text-white',
+        info: 'bg-slate-900 text-white',
+        warn: 'bg-amber-500 text-white',
+        error: 'bg-rose-600 text-white'
+      };
+      div.className = `toast px-4 py-2.5 rounded-xl text-xs font-semibold shadow-lg ${colors[type] || colors.info}`;
+      div.textContent = msg;
+      c.appendChild(div);
+      setTimeout(() => { div.remove(); }, 3000);
+    }
+
+    function getDriveUrl() {
+      return (localStorage.getItem(DRIVE_URL_KEY) || DEFAULT_DRIVE_URL).trim();
+    }
+
+    function setDriveStatus(text, colorClass) {
+      const lbl = document.getElementById('driveStatusLabel');
+      const dot = document.getElementById('driveStatusDot');
+      if (lbl) lbl.textContent = text;
+      if (dot) dot.className = `w-2 h-2 rounded-full ${colorClass}`;
+    }
+
+    /*************************************************************
+     * 3. PERSISTENCIA LOCAL Y AUTO-SINCRONIZACIÓN CON GOOGLE SHEETS
+     *************************************************************/
+    function saveLocal() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (_) {}
+    }
+
+    function scheduleAutoCloudSync() {
+      saveLocal();
+      setDriveStatus('Guardando en Drive...', 'bg-amber-300');
+      if (syncTimer) clearTimeout(syncTimer);
+      syncTimer = setTimeout(() => { pushToCloud(false); }, 600);
+    }
+
+    async function pushToCloud(manual = false) {
+      const url = getDriveUrl();
+      if (!url) {
+        setDriveStatus('Solo local', 'bg-slate-300');
+        return;
+      }
+      try {
+        setDriveStatus('Guardando en Drive...', 'bg-amber-300');
+        await fetch(url, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(state)
+        });
+        const nowStr = new Date().toLocaleString('es-CO');
+        localStorage.setItem(DRIVE_SYNC_KEY, nowStr);
+        updateSyncModalInfo();
+        setDriveStatus('Auto-guardado en Drive ✓', 'bg-emerald-300');
+        if (manual) showToast('¡Guardado en Google Sheets!');
+      } catch (err) {
+        setDriveStatus('Error de red', 'bg-rose-300');
+        if (manual) showToast('No se pudo conectar con Drive', 'error');
+      }
+    }
+
+    async function pullFromCloud(manual = false) {
+      const url = getDriveUrl();
+      if (!url) return;
+      try {
+        setDriveStatus('Cargando Drive...', 'bg-sky-300');
+        const res = await fetch(url, { method: 'GET', cache: 'no-store' });
+        const text = await res.text();
+        if (!text || text.trim() === '{}' || text.trim().startsWith('<')) {
+          setDriveStatus('Auto-guardado en Drive ✓', 'bg-emerald-300');
+          if (manual) showToast('La nube aún no tiene datos guardados', 'warn');
+          return;
+        }
+        const parsed = JSON.parse(text);
+        if (parsed && parsed.status === 'error') {
+          setDriveStatus('Error en Script', 'bg-rose-300');
+          if (manual) showToast('Error en Apps Script: ' + parsed.message, 'error');
+          return;
+        }
+        const normalized = normalizeState(parsed);
+        if (hasAnyMovement(normalized)) {
+          state = normalized;
+          saveLocal();
+          syncSelectorsUI();
+          renderAll();
+          const nowStr = new Date().toLocaleString('es-CO');
+          localStorage.setItem(DRIVE_SYNC_KEY, nowStr);
+          updateSyncModalInfo();
+          setDriveStatus('Auto-guardado en Drive ✓', 'bg-emerald-300');
+          if (manual) showToast('¡Datos cargados desde Google Sheets!');
+        } else {
+          setDriveStatus('Auto-guardado en Drive ✓', 'bg-emerald-300');
+          if (manual) showToast('La hoja remota está vacía, se conservan tus datos locales', 'info');
+        }
+      } catch (err) {
+        setDriveStatus('Solo local', 'bg-amber-300');
+        if (manual) showToast('No se pudo leer la hoja remota', 'warn');
+      }
+    }
+
+    /*************************************************************
+     * 4. SALDO ANTERIOR AUTOMÁTICO
+     *************************************************************/
+    function applyAutoCarryoverIfEnabled() {
+      if (!state.autoCarryover) return;
+      const y = Number(state.year);
+      const m = Number(state.month);
+      const prevM = m === 0 ? 11 : m - 1;
+      const prevY = m === 0 ? y - 1 : y;
+      const prevKey = monthKey(String(prevY), String(prevM));
+      const prevData = state.data[prevKey];
+      if (!prevData) return;
+
+      const totals = getMonthTotals(prevData);
+      const curr = getCurrentData();
+      curr.ingresos = curr.ingresos.filter(r => !r.isAutoCarryover);
+
+      if (totals.balance > 0) {
+        curr.ingresos.unshift({
+          id: uid(),
+          concepto: `Saldo anterior (${MONTH_NAMES[prevM]} ${prevY})`,
+          presupuesto: totals.balance,
+          actual: totals.balance,
+          fecha: `${y}-${String(m + 1).padStart(2, '0')}-01`,
+          isAutoCarryover: true
+        });
+      }
+    }
+
+    /*************************************************************
+     * 5. RENDERIZADO DE UI, TABLAS Y GRÁFICAS
+     *************************************************************/
+    function getBillStatus(bill) {
+      if (bill.pagado) return { label: 'Pagada', cls: 'bg-emerald-100 text-emerald-700' };
+      if (!bill.fecha) return { label: 'Pendiente', cls: 'bg-slate-100 text-slate-600' };
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const due = new Date(bill.fecha + 'T00:00:00');
+      const diffDays = Math.ceil((due - today) / (1000 * 60 * 60 * 24));
+      if (diffDays < 0) return { label: 'Vencida', cls: 'bg-rose-100 text-rose-700' };
+      if (diffDays <= 3) return { label: 'Próxima', cls: 'bg-amber-100 text-amber-800' };
+      return { label: 'Al día', cls: 'bg-indigo-50 text-indigo-700' };
+    }
+
+    function renderAll() {
+      const curr = getCurrentData();
+      const totals = getMonthTotals(curr);
+
+      const periodText = `${MONTH_NAMES[Number(state.month)]} ${state.year}`;
+      document.getElementById('headerPeriodBadge').textContent = periodText;
+
+      try {
+        document.getElementById('kpiIncome').textContent = formatMoney(totals.incActual);
+        document.getElementById('kpiIncomeSub').textContent = `Presupuestado: ${formatMoney(totals.incBudget)}`;
+        document.getElementById('kpiSpent').textContent = formatMoney(totals.totalSpent);
+        const pctSpent = totals.incActual > 0 ? Math.round((totals.totalSpent / totals.incActual) * 100) : 0;
+        document.getElementById('kpiSpentSub').textContent = `${pctSpent}% de tus ingresos reales`;
+        document.getElementById('kpiBalance').textContent = formatMoney(totals.balance);
+        document.getElementById('kpiSaved').textContent = formatMoney(totals.savings);
+        const pctSaved = totals.incActual > 0 ? Math.round((totals.savings / totals.incActual) * 100) : 0;
+        document.getElementById('kpiSavedSub').textContent = `${pctSaved}% neto de tus ingresos`;
+      } catch (_) {}
+
+      try {
+        const upcoming = curr.facturas.filter(b => {
+          const st = getBillStatus(b).label;
+          return st === 'Vencida' || st === 'Próxima';
+        });
+        const banner = document.getElementById('reminderBanner');
+        if (upcoming.length > 0) {
+          document.getElementById('reminderText').textContent =
+            `Recordatorio: Tienes ${upcoming.length} ${upcoming.length === 1 ? 'factura vencida o próxima a vencer' : 'facturas vencidas o próximas a vencer'}.`;
+          banner.classList.remove('hidden');
+        } else {
+          banner.classList.add('hidden');
+        }
+      } catch (_) {}
+
+      try { renderTables(curr, totals); } catch (_) {}
+      try { renderCharts(curr, totals); } catch (_) {}
+    }
+
+    function renderTables(curr, totals) {
+      // INGRESOS
+      const tbIng = document.getElementById('tbody-ingresos');
+      tbIng.innerHTML = curr.ingresos.length === 0
+        ? `<tr><td colspan="4" class="text-center py-6 text-slate-400">Sin ingresos registrados</td></tr>`
+        : curr.ingresos.map(r => `
+          <tr class="hover:bg-slate-50">
+            <td class="px-4 py-2.5">
+              <div class="font-semibold text-slate-800">${escapeHtml(r.concepto)} ${r.isAutoCarryover ? '<span class="badge bg-emerald-100 text-emerald-700 ml-1">Auto</span>' : ''}</div>
+              <div class="text-[10px] text-slate-400">${escapeHtml(r.fecha || '')}</div>
+            </td>
+            <td class="px-3 py-2.5 text-right text-slate-500">${formatMoney(r.presupuesto)}</td>
+            <td class="px-3 py-2.5 text-right font-bold text-emerald-600">${formatMoney(r.actual)}</td>
+            <td class="px-3 py-2.5 text-center whitespace-nowrap">
+              <button type="button" onclick="openEditModal('ingresos','${r.id}')" class="text-indigo-600 hover:text-indigo-800 px-1" title="Editar">✏️</button>
+              <button type="button" onclick="deleteEntry('ingresos','${r.id}')" class="text-rose-500 hover:text-rose-700 px-1" title="Eliminar">🗑️</button>
+            </td>
+          </tr>`).join('');
+      document.getElementById('tfoot-ingresos').innerHTML = `
+        <tr>
+          <td class="px-4 py-2.5">TOTAL INGRESOS</td>
+          <td class="px-3 py-2.5 text-right">${formatMoney(totals.incBudget)}</td>
+          <td class="px-3 py-2.5 text-right text-emerald-700">${formatMoney(totals.incActual)}</td>
+          <td></td>
+        </tr>`;
+
+      // FACTURAS
+      const tbFac = document.getElementById('tbody-facturas');
+      tbFac.innerHTML = curr.facturas.length === 0
+        ? `<tr><td colspan="6" class="text-center py-6 text-slate-400">Sin facturas registradas</td></tr>`
+        : curr.facturas.map(r => {
+          const st = getBillStatus(r);
+          return `
+            <tr class="hover:bg-slate-50">
+              <td class="px-2 py-2.5 text-center">
+                <input type="checkbox" ${r.pagado ? 'checked' : ''} onchange="togglePaid('facturas','${r.id}')" class="accent-indigo-600 w-4 h-4 cursor-pointer" />
+              </td>
+              <td class="px-3 py-2.5 font-semibold text-slate-800 ${r.pagado ? 'line-through text-slate-400' : ''}">${escapeHtml(r.concepto)}</td>
+              <td class="px-3 py-2.5 text-right font-bold text-slate-700">${formatMoney(r.monto)}</td>
+              <td class="px-3 py-2.5 text-slate-500 whitespace-nowrap">${escapeHtml(r.fecha || '-')}</td>
+              <td class="px-3 py-2.5 text-center"><span class="badge ${st.cls}">${st.label}</span></td>
+              <td class="px-2 py-2.5 text-center whitespace-nowrap">
+                <button type="button" onclick="openEditModal('facturas','${r.id}')" class="text-indigo-600 hover:text-indigo-800 px-1">✏️</button>
+                <button type="button" onclick="deleteEntry('facturas','${r.id}')" class="text-rose-500 hover:text-rose-700 px-1">🗑️</button>
+              </td>
+            </tr>`;
+        }).join('');
+      document.getElementById('tfoot-facturas').innerHTML = `
+        <tr>
+          <td colspan="2" class="px-4 py-2.5">TOTAL FACTURAS FIJAS</td>
+          <td class="px-3 py-2.5 text-right text-indigo-700">${formatMoney(totals.bills)}</td>
+          <td colspan="3"></td>
+        </tr>`;
+
+      // GASTOS FIJOS
+      const tbFix = document.getElementById('tbody-gastosFijos');
+      tbFix.innerHTML = curr.gastosFijos.length === 0
+        ? `<tr><td colspan="5" class="text-center py-6 text-slate-400">Sin gastos fijos registrados</td></tr>`
+        : curr.gastosFijos.map(r => `
+          <tr class="hover:bg-slate-50">
+            <td class="px-2 py-2.5 text-center">
+              <input type="checkbox" ${r.pagado ? 'checked' : ''} onchange="togglePaid('gastosFijos','${r.id}')" class="accent-rose-600 w-4 h-4 cursor-pointer" />
+            </td>
+            <td class="px-3 py-2.5 font-semibold text-slate-800">${escapeHtml(r.concepto)}</td>
+            <td class="px-3 py-2.5 text-right font-bold text-slate-700">${formatMoney(r.monto)}</td>
+            <td class="px-3 py-2.5 text-center"><span class="badge bg-rose-50 text-rose-700">${escapeHtml(r.tipo || 'Necesidades')}</span></td>
+            <td class="px-2 py-2.5 text-center whitespace-nowrap">
+              <button type="button" onclick="openEditModal('gastosFijos','${r.id}')" class="text-indigo-600 hover:text-indigo-800 px-1">✏️</button>
+              <button type="button" onclick="deleteEntry('gastosFijos','${r.id}')" class="text-rose-500 hover:text-rose-700 px-1">🗑️</button>
+            </td>
+          </tr>`).join('');
+      document.getElementById('tfoot-gastosFijos').innerHTML = `
+        <tr>
+          <td colspan="2" class="px-4 py-2.5">TOTAL GASTOS FIJOS</td>
+          <td class="px-3 py-2.5 text-right text-rose-700">${formatMoney(totals.fixed)}</td>
+          <td colspan="2"></td>
+        </tr>`;
+
+      // GASTOS VARIABLES
+      const tbVar = document.getElementById('tbody-gastosVariables');
+      tbVar.innerHTML = curr.gastosVariables.length === 0
+        ? `<tr><td colspan="4" class="text-center py-6 text-slate-400">Sin gastos variables registrados</td></tr>`
+        : curr.gastosVariables.map(r => `
+          <tr class="hover:bg-slate-50">
+            <td class="px-4 py-2.5">
+              <div class="font-semibold text-slate-800">${escapeHtml(r.concepto)}</div>
+              <div class="text-[10px] text-slate-400">${escapeHtml(r.fecha || '')}</div>
+            </td>
+            <td class="px-3 py-2.5 text-right font-bold text-slate-700">${formatMoney(r.monto)}</td>
+            <td class="px-3 py-2.5 text-center"><span class="badge bg-amber-50 text-amber-700">${escapeHtml(r.tipo || 'Deseos')}</span></td>
+            <td class="px-2 py-2.5 text-center whitespace-nowrap">
+              <button type="button" onclick="openEditModal('gastosVariables','${r.id}')" class="text-indigo-600 hover:text-indigo-800 px-1">✏️</button>
+              <button type="button" onclick="deleteEntry('gastosVariables','${r.id}')" class="text-rose-500 hover:text-rose-700 px-1">🗑️</button>
+            </td>
+          </tr>`).join('');
+      document.getElementById('tfoot-gastosVariables').innerHTML = `
+        <tr>
+          <td class="px-4 py-2.5">TOTAL GASTOS VARIABLES</td>
+          <td class="px-3 py-2.5 text-right text-amber-700">${formatMoney(totals.variable)}</td>
+          <td colspan="2"></td>
+        </tr>`;
+
+      // DEUDAS
+      const tbDeb = document.getElementById('tbody-deudas');
+      tbDeb.innerHTML = curr.deudas.length === 0
+        ? `<tr><td colspan="5" class="text-center py-6 text-slate-400">Sin deudas registradas</td></tr>`
+        : curr.deudas.map(r => `
+          <tr class="hover:bg-slate-50">
+            <td class="px-2 py-2.5 text-center">
+              <input type="checkbox" ${r.pagado ? 'checked' : ''} onchange="togglePaid('deudas','${r.id}')" class="accent-purple-600 w-4 h-4 cursor-pointer" />
+            </td>
+            <td class="px-3 py-2.5 font-semibold text-slate-800">${escapeHtml(r.concepto)}</td>
+            <td class="px-3 py-2.5 text-right font-bold text-purple-700">${formatMoney(r.monto)}</td>
+            <td class="px-3 py-2.5 text-slate-500 whitespace-nowrap">${escapeHtml(r.fecha || '-')}</td>
+            <td class="px-2 py-2.5 text-center whitespace-nowrap">
+              <button type="button" onclick="openEditModal('deudas','${r.id}')" class="text-indigo-600 hover:text-indigo-800 px-1">✏️</button>
+              <button type="button" onclick="deleteEntry('deudas','${r.id}')" class="text-rose-500 hover:text-rose-700 px-1">🗑️</button>
+            </td>
+          </tr>`).join('');
+      document.getElementById('tfoot-deudas').innerHTML = `
+        <tr>
+          <td colspan="2" class="px-4 py-2.5">TOTAL DEUDAS</td>
+          <td class="px-3 py-2.5 text-right text-purple-700">${formatMoney(totals.debts)}</td>
+          <td colspan="2"></td>
+        </tr>`;
+
+      // AHORROS
+      const tbSav = document.getElementById('tbody-ahorros');
+      tbSav.innerHTML = curr.ahorros.length === 0
+        ? `<tr><td colspan="5" class="text-center py-6 text-slate-400">Sin ahorros registrados</td></tr>`
+        : curr.ahorros.map(r => `
+          <tr class="hover:bg-slate-50">
+            <td class="px-2 py-2.5 text-center">
+              <input type="checkbox" ${r.pagado ? 'checked' : ''} onchange="togglePaid('ahorros','${r.id}')" class="accent-teal-600 w-4 h-4 cursor-pointer" />
+            </td>
+            <td class="px-3 py-2.5 font-semibold text-slate-800">${escapeHtml(r.concepto)}</td>
+            <td class="px-3 py-2.5 text-right font-bold text-teal-600">${formatMoney(r.monto)}</td>
+            <td class="px-3 py-2.5 text-slate-500 whitespace-nowrap">${escapeHtml(r.fecha || '-')}</td>
+            <td class="px-2 py-2.5 text-center whitespace-nowrap">
+              <button type="button" onclick="openEditModal('ahorros','${r.id}')" class="text-indigo-600 hover:text-indigo-800 px-1">✏️</button>
+              <button type="button" onclick="deleteEntry('ahorros','${r.id}')" class="text-rose-500 hover:text-rose-700 px-1">🗑️</button>
+            </td>
+          </tr>`).join('');
+      document.getElementById('tfoot-ahorros').innerHTML = `
+        <tr>
+          <td colspan="2" class="px-4 py-2.5">TOTAL AHORROS</td>
+          <td class="px-3 py-2.5 text-right text-teal-700">${formatMoney(totals.savings)}</td>
+          <td colspan="2"></td>
+        </tr>`;
+    }
+
+    function renderCharts(curr, totals) {
+      if (typeof Chart === 'undefined') return;
+      const needs = [...curr.facturas, ...curr.gastosFijos, ...curr.gastosVariables]
+        .filter(r => (r.tipo || 'Necesidades') === 'Necesidades')
+        .reduce((s, r) => s + Number(r.monto || 0), 0);
+      const wants = [...curr.facturas, ...curr.gastosFijos, ...curr.gastosVariables]
+        .filter(r => r.tipo === 'Deseos')
+        .reduce((s, r) => s + Number(r.monto || 0), 0);
+      const savDebt = totals.savings + totals.debts;
+      const sumRule = needs + wants + savDebt || 1;
+
+      if (charts.rule) charts.rule.destroy();
+      charts.rule = new Chart(document.getElementById('ruleChart'), {
+        type: 'doughnut',
+        data: {
+          labels: ['Necesidades', 'Deseos', 'Ahorro/Deuda'],
+          datasets: [{ data: [needs, wants, savDebt], backgroundColor: ['#4f46e5', '#f59e0b', '#10b981'], borderWidth: 0 }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, cutout: '68%', plugins: { legend: { display: false } } }
+      });
+
+      document.getElementById('ruleLegend').innerHTML = `
+        <div class="text-indigo-600">● Nec.<br>${Math.round((needs / sumRule) * 100)}%</div>
+        <div class="text-amber-600">● Deseos<br>${Math.round((wants / sumRule) * 100)}%</div>
+        <div class="text-emerald-600">● Aho/Deu<br>${Math.round((savDebt / sumRule) * 100)}%</div>`;
+
+      if (charts.cashflow) charts.cashflow.destroy();
+      charts.cashflow = new Chart(document.getElementById('cashflowChart'), {
+        type: 'bar',
+        data: {
+          labels: ['Ingresos', 'Gastos + Deudas', 'Ahorros'],
+          datasets: [{ data: [totals.incActual, totals.totalSpent, totals.savings], backgroundColor: ['#10b981', '#f43f5e', '#14b8a6'], borderRadius: 8 }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+      });
+
+      if (charts.category) charts.category.destroy();
+      charts.category = new Chart(document.getElementById('categoryChart'), {
+        type: 'bar',
+        data: {
+          labels: ['Ingresos', 'Facturas', 'G. Fijos', 'G. Variables', 'Deudas', 'Ahorros'],
+          datasets: [{ data: [totals.incActual, totals.bills, totals.fixed, totals.variable, totals.debts, totals.savings], backgroundColor: ['#10b981', '#6366f1', '#f43f5e', '#f59e0b', '#9333ea', '#14b8a6'], borderRadius: 6 }]
+        },
+        options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true } } }
+      });
+    }
+
+    /*************************************************************
+     * 6. ACCIONES CRUD Y MODALES
+     *************************************************************/
+    const SECTION_LABELS = {
+      ingresos: 'Ingreso',
+      facturas: 'Factura Fija',
+      gastosFijos: 'Gasto Fijo',
+      gastosVariables: 'Gasto Variable',
+      deudas: 'Deuda',
+      ahorros: 'Ahorro'
+    };
+
+    function configureModalFields(section) {
+      const isIncome = section === 'ingresos';
+      document.getElementById('incomeFields').classList.toggle('hidden', !isIncome);
+      document.getElementById('amountField').classList.toggle('hidden', isIncome);
+      document.getElementById('typeField').classList.toggle('hidden', isIncome || section === 'ahorros' || section === 'deudas');
+      document.getElementById('paidCheckboxWrap').classList.toggle('hidden', isIncome || section === 'gastosVariables');
+    }
+
+    function openAddModal(section) {
+      document.getElementById('entryForm').reset();
+      document.getElementById('entrySection').value = section;
+      document.getElementById('entryId').value = '';
+      document.getElementById('entryModalTitle').textContent = `Nuevo: ${SECTION_LABELS[section]}`;
+      const y = state.year;
+      const m = String(Number(state.month) + 1).padStart(2, '0');
+      document.getElementById('entryDate').value = `${y}-${m}-01`;
+      document.getElementById('entryType').value = section === 'gastosVariables' ? 'Deseos' : 'Necesidades';
+      configureModalFields(section);
+      document.getElementById('entryModal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('entryConcept').focus(), 50);
+    }
+
+    function openEditModal(section, id) {
+      const list = getCurrentData()[section] || [];
+      const item = list.find(x => x.id === id);
+      if (!item) return;
+      document.getElementById('entrySection').value = section;
+      document.getElementById('entryId').value = id;
+      document.getElementById('entryModalTitle').textContent = `Editar: ${SECTION_LABELS[section]}`;
+      document.getElementById('entryConcept').value = item.concepto || '';
+      document.getElementById('entryBudget').value = item.presupuesto ?? '';
+      document.getElementById('entryActual').value = item.actual ?? '';
+      document.getElementById('entryAmount').value = item.monto ?? '';
+      document.getElementById('entryDate').value = item.fecha || '';
+      document.getElementById('entryType').value = item.tipo || 'Necesidades';
+      document.getElementById('entryPaid').checked = Boolean(item.pagado);
+      configureModalFields(section);
+      document.getElementById('entryModal').classList.remove('hidden');
+    }
+
+    function closeEntryModal() {
+      document.getElementById('entryModal').classList.add('hidden');
+    }
+
+    document.getElementById('entryForm').addEventListener('submit', function(e) {
+      e.preventDefault();
+      const section = document.getElementById('entrySection').value;
+      const id = document.getElementById('entryId').value;
+      const concepto = document.getElementById('entryConcept').value.trim();
+      if (!concepto) return;
+
+      const list = getCurrentData()[section];
+      let record;
+      if (section === 'ingresos') {
+        const presupuesto = parseMoneyInput(document.getElementById('entryBudget').value);
+        const actual = parseMoneyInput(document.getElementById('entryActual').value);
+        record = { id: id || uid(), concepto, presupuesto: presupuesto || actual, actual: actual || presupuesto, fecha: document.getElementById('entryDate').value };
+      } else {
+        record = {
+          id: id || uid(),
+          concepto,
+          monto: parseMoneyInput(document.getElementById('entryAmount').value),
+          fecha: document.getElementById('entryDate').value,
+          tipo: section === 'deudas' ? 'Deuda' : (section === 'ahorros' ? 'Ahorros' : document.getElementById('entryType').value),
+          pagado: document.getElementById('entryPaid').checked
+        };
+      }
+
+      if (id) {
+        const idx = list.findIndex(x => x.id === id);
+        if (idx >= 0) list[idx] = { ...list[idx], ...record };
+      } else {
+        list.push(record);
+      }
+
+      closeEntryModal();
+      renderAll();
+      scheduleAutoCloudSync();
+      showToast('¡Guardado correctamente!');
+    });
+
+    function togglePaid(section, id) {
+      const list = getCurrentData()[section] || [];
+      const item = list.find(x => x.id === id);
+      if (!item) return;
+      item.pagado = !item.pagado;
+      renderAll();
+      scheduleAutoCloudSync();
+    }
+
+    function deleteEntry(section, id) {
+      const curr = getCurrentData();
+      curr[section] = (curr[section] || []).filter(x => x.id !== id);
+      renderAll();
+      scheduleAutoCloudSync();
+      showToast('Registro eliminado', 'info');
+    }
+
+    /*************************************************************
+     * 7. MODAL DE DRIVE
+     *************************************************************/
+    function updateSyncModalInfo() {
+      const last = localStorage.getItem(DRIVE_SYNC_KEY);
+      document.getElementById('modalSyncTime').textContent = `Última sincronización: ${last || '--'}`;
+    }
+
+    function openDriveModal() {
+      document.getElementById('driveUrlInput').value = getDriveUrl();
+      document.getElementById('appsScriptCode').value = CODE_GS_SNIPPET;
+      updateSyncModalInfo();
+      document.getElementById('driveModal').classList.remove('hidden');
+    }
+
+    function closeDriveModal() {
+      document.getElementById('driveModal').classList.add('hidden');
+    }
+
+    function saveDriveUrl() {
+      const val = document.getElementById('driveUrlInput').value.trim();
+      if (!val.startsWith('https://script.google.com/')) {
+        showToast('Ingresa una URL válida de Google Apps Script', 'warn');
+        return;
+      }
+      localStorage.setItem(DRIVE_URL_KEY, val);
+      showToast('URL guardada correctamente');
+    }
+
+    function toggleAppsScriptBox() {
+      document.getElementById('appsScriptBox').classList.toggle('hidden');
+    }
+
+    function copyAppsScript() {
+      const ta = document.getElementById('appsScriptCode');
+      ta.select();
+      navigator.clipboard?.writeText(ta.value);
+      showToast('Código Code.gs copiado al portapapeles');
+    }
+
+    /*************************************************************
+     * 8. INICIALIZACIÓN Y EVENTOS DEL HEADER
+     *************************************************************/
+    function syncSelectorsUI() {
+      document.getElementById('yearSelect').value = state.year;
+      document.getElementById('monthSelect').value = state.month;
+      document.getElementById('currencySelect').value = state.currency;
+      document.getElementById('autoCarryoverToggle').checked = Boolean(state.autoCarryover);
+    }
+
+    function initSelectors() {
+      const ySel = document.getElementById('yearSelect');
+      ySel.innerHTML = ['2024', '2025', '2026', '2027', '2028', '2029'].map(y => `<option value="${y}">${y}</option>`).join('');
+      const mSel = document.getElementById('monthSelect');
+      mSel.innerHTML = MONTH_NAMES.map((name, i) => `<option value="${i}">${name}</option>`).join('');
+      syncSelectorsUI();
+    }
+
+    document.getElementById('yearSelect').addEventListener('change', (e) => {
+      state.year = e.target.value;
+      applyAutoCarryoverIfEnabled();
+      renderAll();
+      scheduleAutoCloudSync();
+    });
+
+    document.getElementById('monthSelect').addEventListener('change', (e) => {
+      state.month = e.target.value;
+      applyAutoCarryoverIfEnabled();
+      renderAll();
+      scheduleAutoCloudSync();
+    });
+
+    document.getElementById('currencySelect').addEventListener('change', (e) => {
+      state.currency = e.target.value;
+      renderAll();
+      scheduleAutoCloudSync();
+    });
+
+    document.getElementById('autoCarryoverToggle').addEventListener('change', (e) => {
+      state.autoCarryover = e.target.checked;
+      applyAutoCarryoverIfEnabled();
+      renderAll();
+      scheduleAutoCloudSync();
+    });
+
+    document.getElementById('openDriveModalBtn').addEventListener('click', openDriveModal);
+
+    document.getElementById('copyPrevBtn').addEventListener('click', () => {
+      const y = Number(state.year), m = Number(state.month);
+      const prevM = m === 0 ? 11 : m - 1;
+      const prevY = m === 0 ? y - 1 : y;
+      const prev = state.data[monthKey(String(prevY), String(prevM))];
+      if (!prev) { showToast('No hay datos en el mes anterior', 'warn'); return; }
+      const curr = getCurrentData();
+      curr.facturas = (prev.facturas || []).map(x => ({ ...x, id: uid(), pagado: false }));
+      curr.gastosFijos = (prev.gastosFijos || []).map(x => ({ ...x, id: uid(), pagado: false }));
+      renderAll();
+      scheduleAutoCloudSync();
+      showToast('Facturas y gastos fijos copiados del mes anterior');
+    });
+
+    document.getElementById('exportJsonBtn').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `respaldo_finanzas_${state.year}_${Number(state.month) + 1}.json`;
+      a.click();
+      showToast('Respaldo JSON descargado');
+    });
+
+    document.getElementById('importJsonInput').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          state = normalizeState(JSON.parse(reader.result));
+          syncSelectorsUI();
+          renderAll();
+          scheduleAutoCloudSync();
+          showToast('Respaldo importado con éxito');
+        } catch (_) {
+          showToast('Archivo JSON inválido', 'error');
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    document.getElementById('resetMonthBtn').addEventListener('click', () => {
+      if (!confirm(`¿Seguro que quieres borrar todos los movimientos de ${MONTH_NAMES[Number(state.month)]} ${state.year}?`)) return;
+      state.data[monthKey()] = emptyMonthData();
+      renderAll();
+      scheduleAutoCloudSync();
+      showToast('Mes reiniciado', 'info');
+    });
+
+    window.addEventListener('beforeunload', () => {
+      try {
+        const url = getDriveUrl();
+        if (url && navigator.sendBeacon) {
+          navigator.sendBeacon(url, new Blob([JSON.stringify(state)], { type: 'text/plain;charset=utf-8' }));
+        }
+      } catch (_) {}
+    });
+
+    (function boot() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = normalizeState(JSON.parse(saved));
+          if (hasAnyMovement(parsed)) state = parsed;
+        }
+      } catch (_) {}
+
+      initSelectors();
+      renderAll();
+      pullFromCloud(false);
+    })();
+  </script>
+</body>
+</html>
